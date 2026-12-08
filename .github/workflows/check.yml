@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# MacGacha — https://github.com/deruta74/MacGacha — see LICENSE and NOTICE (additional term under GPL section 7(b)).
+name: Check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test publication scripts
+        run: python3 -I scripts/test-site.py
+      - name: Validate the catalog offline
+        run: |
+          set -euo pipefail
+          latest=$(python3 -I scripts/latest-snapshot.py)
+          python3 -I scripts/check-runtime-catalog.py runtime-catalog.json --baseline baseline/runtime-manifest.json \
+            --previous "snapshots/r$latest/runtime-catalog.json" --resume-identical
+          python3 -I scripts/build-site.py _site
