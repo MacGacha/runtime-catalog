@@ -102,6 +102,15 @@ class WorkflowPolicyTests(unittest.TestCase):
                 if re.match(r"\s*(-\s+)?uses:", line):
                     self.assertRegex(line, r"uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d", f"{path.name}: {line}")
 
+    def test_publish_works_from_current_main(self):
+        # Reruns and queued runs start from an older event commit. Publishing must use the current main,
+        # so committed snapshots are seen before validation and signing.
+        text = (ROOT / ".github" / "workflows" / "publish.yml").read_text()
+        sync = text.find("git checkout -B main origin/main")
+        self.assertGreater(sync, 0)
+        self.assertLess(sync, text.find("latest-snapshot.py"))
+        self.assertLess(text.find("git fetch"), sync)
+
     def test_secrets_are_step_scoped(self):
         lines = (ROOT / ".github" / "workflows" / "publish.yml").read_text().splitlines()
         for name in ("RUNTIME_CATALOG_ED_PRIVATE_KEY", "LEGACY_CHANNEL_TOKEN"):
