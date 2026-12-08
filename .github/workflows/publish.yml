@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# MacGacha — https://github.com/deruta74/MacGacha — see LICENSE and NOTICE (additional term under GPL section 7(b)).
+name: Publish
+on:
+  push:
+    branches: [main]
+    paths: [runtime-catalog.json]
+  workflow_dispatch:
+    inputs:
+      mirror_only:
+        description: Only copy the latest snapshot to the app repository's runtime-catalog-v1 release
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: runtime-catalog-v1
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: https://macgacha.lo7ted.com/runtime-catalog/v1/runtime-catalog.json
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Require main
+        run: '[[ "$GITHUB_REF" == refs/heads/main ]]'
+      - name: Test publication scripts
+        if: ${{ !inputs.mirror_only }}
+        run: python3 -I scripts/test-site.py
+      - name: Validate against the latest snapshot and check new archives
+        if: ${{ !inputs.mirror_only }}
+        run: |
+          set -euo pipefail
+          latest=$(python3 -I scripts/latest-snapshot.py)
+          python3 -I scripts/check-runtime-catalog.py runtime-catalog.json --baseline baseline/runtime-manifest.json \
+            --previous "snapshots/r$latest/runtime-catalog.json" --resume-identical --verify-assets
+          echo "CATALOG_REVISION=$(python3 -c 'import json; print(json.load(open("runtime-catalog.json"))["revision"])')" >> "$GITHUB_ENV"
+      - name: Stage the snapshot
+        if: ${{ !inputs.mirror_only }}
+        run: |
+          set -euo pipefail
+          echo "SNAPSHOT_STATE=$(python3 -I scripts/stage-snapshot.py runtime-catalog.json)" >> "$GITHUB_ENV"
+          echo "SNAPSHOT=snapshots/r$CATALOG_REVISION" >> "$GITHUB_ENV"
+      - name: Sign the exact catalog bytes
+        if: ${{ !inputs.mirror_only }}
+        env:
+          RUNTIME_CATALOG_ED_PRIVATE_KEY: ${{ secrets.RUNTIME_CATALOG_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          export RUNTIME_CATALOG_PUBLIC_ED_KEYS=$(cat keys/runtime-catalog-public-ed-keys.txt)
+          python3 -I scripts/check-runtime-catalog-keys.py "$RUNTIME_CATALOG_PUBLIC_ED_KEYS"
+          # A rerun of an already signed revision keeps its original signature.
+          if [[ ! -f "$SNAPSHOT/runtime-catalog.json.sig" ]]; then
+            swift scripts/sign-runtime-catalog.swift "$SNAPSHOT/runtime-catalog.json" "$SNAPSHOT/runtime-catalog.json.sig"
+          fi
+          swift scripts/verify-runtime-catalog.swift "$SNAPSHOT/runtime-catalog.json" "$SNAPSHOT/runtime-catalog.json.sig"
+      - name: Commit the snapshot and tag it
+        if: ${{ !inputs.mirror_only }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add "$SNAPSHOT"
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish runtime catalog revision $CATALOG_REVISION"
+            git push origin HEAD:main
+          fi
+          tag="r$CATALOG_REVISION"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            git diff --quiet "$tag" HEAD -- "$SNAPSHOT"
+          else
+            git tag "$tag"
+            git push origin "refs/tags/$tag"
+          fi
+      - name: Build the site
+        if: ${{ !inputs.mirror_only }}
+        run: python3 -I scripts/build-site.py _site
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: ${{ !inputs.mirror_only }}
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: ${{ !inputs.mirror_only }}
+        with:
+          path: _site
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        if: ${{ !inputs.mirror_only }}
+      - name: Copy the latest snapshot to the app repository channel for older app versions
+        env:
+          GH_TOKEN: ${{ secrets.LEGACY_CHANNEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          snapshot="snapshots/r$(python3 -I scripts/latest-snapshot.py)"
+          RUNTIME_CATALOG_PUBLIC_ED_KEYS=$(cat keys/runtime-catalog-public-ed-keys.txt) \
+            swift scripts/verify-runtime-catalog.swift "$snapshot/runtime-catalog.json" "$snapshot/runtime-catalog.json.sig"
+          [[ $(gh release view runtime-catalog-v1 -R deruta74/MacGacha --json isDraft --jq .isDraft) == false ]]
+          gh release upload runtime-catalog-v1 -R deruta74/MacGacha \
+            "$snapshot/runtime-catalog.json" "$snapshot/runtime-catalog.json.sig" --clobber
+          mkdir -p mirror-check
+          gh release download runtime-catalog-v1 -R deruta74/MacGacha --pattern 'runtime-catalog.json*' --dir mirror-check --clobber
+          cmp "$snapshot/runtime-catalog.json" mirror-check/runtime-catalog.json
+          cmp "$snapshot/runtime-catalog.json.sig" mirror-check/runtime-catalog.json.sig
