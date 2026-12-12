@@ -1,10 +1,30 @@
 {
   "schemaVersion": 1,
-  "revision": 7,
+  "revision": 8,
   "clientContract": "macgacha-runtime-v1",
   "manifest": {
     "schemaVersion": 3,
     "components": [
+      {
+        "id": "surround-audio-wine-11.22-2",
+        "kind": "surroundAudio",
+        "version": "wine-11.22-2",
+        "sourceMode": "download",
+        "url": "https://github.com/deruta74/MacGacha/releases/download/surround-audio-wine-11.22-2/surround-audio-wine-11.22-2.zip",
+        "size": 279887,
+        "installedSize": 1065876,
+        "sha256": {
+          "algorithm": "sha256",
+          "hex": "ee619735c64617011b9eface53b8f768bde11d9bcc8d481665ab48c9f114fc41"
+        },
+        "archive": "zip",
+        "license": {
+          "name": "LGPL-2.1-or-later",
+          "url": "https://github.com/deruta74/MacGacha/blob/main/compat/surround-audio/wine-11.22-rev2/NOTICE.md",
+          "redistributable": true,
+          "termsRevision": "surround-audio-wine-11.22-2"
+        }
+      },
       {
         "id": "surround-audio-wine-11.22-1",
         "kind": "surroundAudio",
@@ -698,6 +718,12 @@
       "profileIDs": [
         "d3dmetal-wine11.22mg1.0-gptk4.0b3"
       ]
+    },
+    {
+      "componentID": "surround-audio-wine-11.22-2",
+      "profileIDs": [
+        "d3dmetal-wine11.22mg1.0-gptk4.0b3"
+      ]
     }
   ],
   "recommendedBundles": {
@@ -708,7 +734,7 @@
     "jadeite": "jadeite-4.1.0",
     "steamShim": "steam-shim-proton-10.0-4",
     "crypt32Fix": "crypt32-fix-wine-11.20-2",
-    "surroundAudio": "surround-audio-wine-11.22-1",
+    "surroundAudio": "surround-audio-wine-11.22-2",
     "genshinFps": "genshin-fps-unlock-2"
   }
 }
