@@ -57,6 +57,35 @@ class SiteTests(unittest.TestCase):
         self.assertTrue((out / ".nojekyll").is_file())
         self.assertIn("https://github.com/MacGacha/runtime-catalog", (out / "index.html").read_text())
 
+    def contract(self, n, value):
+        path = self.tmp / "snapshots" / f"r{n}" / "runtime-catalog.json"
+        path.write_text(json.dumps({"revision": n, "clientContract": value}))
+
+    def test_v1_stays_at_its_last_revision_beside_v2(self):
+        for n in (7, 8, 9, 10):
+            self.repo.snapshot(n)
+        for n in (9, 10):
+            self.contract(n, "macgacha-runtime-v2")
+        out = self.tmp / "_site"
+        result = run("build-site.py", out, cwd=self.tmp)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        base = out / "runtime-catalog"
+        for channel, latest, has, lacks in [("v1", 8, 7, 9), ("v2", 10, 9, 8)]:
+            self.assertEqual((base / channel / "runtime-catalog.json").read_bytes(),
+                             (self.tmp / f"snapshots/r{latest}/runtime-catalog.json").read_bytes())
+            self.assertEqual((base / channel / "runtime-catalog.json.sig").read_bytes(), b"sig%d" % latest)
+            self.assertTrue((base / channel / f"r{has}").is_dir())
+            self.assertFalse((base / channel / f"r{lacks}").exists())
+        self.assertEqual(run("channel.py", self.tmp / "snapshots/r8/runtime-catalog.json", cwd=self.tmp).stdout, "v1\n")
+        self.assertEqual(run("channel.py", self.tmp / "snapshots/r9/runtime-catalog.json", cwd=self.tmp).stdout, "v2\n")
+
+    def test_v1_cannot_return_and_unknown_contracts_fail(self):
+        for value in ("macgacha-runtime-v2", "macgacha-runtime-v3"):
+            self.repo.snapshot(8)
+            self.repo.snapshot(9)
+            self.contract(8, value)
+            self.assertNotEqual(run("build-site.py", self.tmp / "_site", cwd=self.tmp).returncode, 0, value)
+
     def test_highest_without_signature_fails(self):
         self.repo.snapshot(3)
         self.repo.snapshot(7, signed=False)

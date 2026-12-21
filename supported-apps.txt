@@ -1,0 +1,4 @@
+# Tags of deruta74/MacGacha that read the v2 catalog, one per line. Every publication is
+# checked against the source of each. Add the tag with each app release. Remove one only
+# when that version may lose dependency updates.
+main
