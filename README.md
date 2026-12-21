@@ -16,6 +16,7 @@ A v2 component or bundle may name the app capabilities it needs in `requires`. A
 - `baseline/runtime-manifest.json`: a copy of the app's bundled manifest, used to check compatibility.
 - `keys/runtime-catalog-public-ed-keys.txt`: the accepted public keys, the same value as `RUNTIME_CATALOG_PUBLIC_ED_KEYS` in the app.
 - `supported-apps.txt`: the app versions every v2 catalog is checked against. Add the tag with each app release.
+- `app-check/`: a small tool that reads the catalog with the source of one app version.
 - `scripts/`: validation, signing and the site build.
 
 ## Publishing
