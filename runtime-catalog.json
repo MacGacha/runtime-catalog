@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 8,
-  "clientContract": "macgacha-runtime-v1",
+  "revision": 9,
+  "clientContract": "macgacha-runtime-v2",
   "manifest": {
     "schemaVersion": 3,
     "components": [
