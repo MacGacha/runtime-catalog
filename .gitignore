@@ -1,3 +1,6 @@
 _site/
 .DS_Store
 __pycache__/
+app-check/LauncherKit
+app-check/Package.resolved
+.build/

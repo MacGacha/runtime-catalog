@@ -15,6 +15,15 @@ def revision_of(path):
     return value
 
 
+def channel_of(path):
+    """v1 serves apps up to 0.5.1, v2 every later app."""
+    contract = json.loads(Path(path).read_bytes()).get("clientContract", "macgacha-runtime-v1")
+    channel = {"macgacha-runtime-v1": "v1", "macgacha-runtime-v2": "v2"}.get(contract)
+    if channel is None:
+        raise SystemExit(f"{path}: unknown contract")
+    return channel
+
+
 def snapshots(root=Path(".")):
     """Return {revision: directory}, refusing any directory whose catalog names another revision."""
     found = {}

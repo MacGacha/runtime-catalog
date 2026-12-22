@@ -22,3 +22,17 @@ jobs:
           python3 -I scripts/check-runtime-catalog.py runtime-catalog.json --baseline baseline/runtime-manifest.json \
             --previous "snapshots/r$latest/runtime-catalog.json" --resume-identical
           python3 -I scripts/build-site.py _site
+  apps:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select the newest Xcode
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Read the catalog with every supported app version
+        run: scripts/check-supported-apps.sh runtime-catalog.json

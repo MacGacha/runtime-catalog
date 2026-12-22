@@ -8,16 +8,33 @@ on:
   workflow_dispatch:
     inputs:
       mirror_only:
-        description: Only copy the latest snapshot to the app repository's runtime-catalog-v1 release
+        description: Only copy the latest snapshot to the app repository's release channel
         type: boolean
         default: false
 permissions:
   contents: read
 concurrency:
-  group: runtime-catalog-v1
+  group: runtime-catalog
   cancel-in-progress: false
 jobs:
+  apps:
+    if: ${{ !inputs.mirror_only }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select the newest Xcode
+        run: |
+          set -euo pipefail
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: Read the catalog with every supported app version
+        run: scripts/check-supported-apps.sh runtime-catalog.json
   publish:
+    needs: apps
+    if: ${{ !cancelled() && (needs.apps.result == 'success' || inputs.mirror_only) }}
     runs-on: macos-15
     timeout-minutes: 45
     permissions:
@@ -26,7 +43,7 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: https://macgacha.lo7ted.com/runtime-catalog/v1/runtime-catalog.json
+      url: https://macgacha.lo7ted.com
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -100,7 +117,7 @@ jobs:
           path: _site
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         if: ${{ !inputs.mirror_only }}
-      - name: Copy the latest snapshot to the app repository channel for older app versions
+      - name: Copy the latest snapshot to the fallback channel in the app repository
         env:
           GH_TOKEN: ${{ secrets.LEGACY_CHANNEL_TOKEN }}
         run: |
@@ -108,10 +125,11 @@ jobs:
           snapshot="snapshots/r$(python3 -I scripts/latest-snapshot.py)"
           RUNTIME_CATALOG_PUBLIC_ED_KEYS=$(cat keys/runtime-catalog-public-ed-keys.txt) \
             swift scripts/verify-runtime-catalog.swift "$snapshot/runtime-catalog.json" "$snapshot/runtime-catalog.json.sig"
-          [[ $(gh release view runtime-catalog-v1 -R deruta74/MacGacha --json isDraft --jq .isDraft) == false ]]
-          gh release upload runtime-catalog-v1 -R deruta74/MacGacha \
+          channel="runtime-catalog-$(python3 -I scripts/channel.py "$snapshot/runtime-catalog.json")"
+          [[ $(gh release view "$channel" -R deruta74/MacGacha --json isDraft --jq .isDraft) == false ]]
+          gh release upload "$channel" -R deruta74/MacGacha \
             "$snapshot/runtime-catalog.json" "$snapshot/runtime-catalog.json.sig" --clobber
           mkdir -p mirror-check
-          gh release download runtime-catalog-v1 -R deruta74/MacGacha --pattern 'runtime-catalog.json*' --dir mirror-check --clobber
+          gh release download "$channel" -R deruta74/MacGacha --pattern 'runtime-catalog.json*' --dir mirror-check --clobber
           cmp "$snapshot/runtime-catalog.json" mirror-check/runtime-catalog.json
           cmp "$snapshot/runtime-catalog.json.sig" mirror-check/runtime-catalog.json.sig

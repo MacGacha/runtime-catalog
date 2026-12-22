@@ -17,19 +17,24 @@ INDEX = """<!DOCTYPE html>
 <body><p>Signed runtime catalog for MacGacha. Source: <a href="https://github.com/MacGacha/runtime-catalog">github.com/MacGacha/runtime-catalog</a></p></body></html>
 """
 
-found = snapshots.snapshots()
-latest = max(found)
-signature = found[latest] / (snapshots.NAME + ".sig")
-if not signature.is_file():
-    raise SystemExit(f"r{latest} has no signature")
+channels = {}
+for number, directory in snapshots.snapshots().items():
+    channels.setdefault(snapshots.channel_of(directory / snapshots.NAME), {})[number] = directory
+if "v2" in channels and "v1" in channels and max(channels["v1"]) > min(channels["v2"]):
+    raise SystemExit("v1 cannot continue after v2")
 out = Path(sys.argv[1])
 if out.exists():
     shutil.rmtree(out)
-v1 = out / "runtime-catalog" / "v1"
-for number, directory in found.items():
-    shutil.copytree(directory, v1 / f"r{number}")
-shutil.copyfile(found[latest] / snapshots.NAME, v1 / snapshots.NAME)
-shutil.copyfile(signature, v1 / (snapshots.NAME + ".sig"))
+for channel, found in channels.items():
+    latest = max(found)
+    signature = found[latest] / (snapshots.NAME + ".sig")
+    if not signature.is_file():
+        raise SystemExit(f"r{latest} has no signature")
+    base = out / "runtime-catalog" / channel
+    for number, directory in found.items():
+        shutil.copytree(directory, base / f"r{number}")
+    shutil.copyfile(found[latest] / snapshots.NAME, base / snapshots.NAME)
+    shutil.copyfile(signature, base / (snapshots.NAME + ".sig"))
 (out / "CNAME").write_text(DOMAIN + "\n")
 (out / ".nojekyll").write_text("")
 (out / "index.html").write_text(INDEX)
