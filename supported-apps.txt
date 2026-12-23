@@ -2,3 +2,4 @@
 # checked against the source of each. Add the tag with each app release. Remove one only
 # when that version may lose dependency updates.
 main
+v0.5.2
